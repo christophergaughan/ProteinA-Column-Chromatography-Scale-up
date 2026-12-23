@@ -1,0 +1,2 @@
+# Install from the repository root; optional dependencies live in pyproject.toml.
+-e .[notebooks]

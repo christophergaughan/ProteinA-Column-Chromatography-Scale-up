@@ -1,0 +1,3 @@
+# No third-party runtime dependencies.
+# Run from the repository root with: python -m protein_a_scaleup
+# Optional editable installation: python -m pip install -e .
