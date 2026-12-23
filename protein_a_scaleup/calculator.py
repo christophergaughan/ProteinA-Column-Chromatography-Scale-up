@@ -114,10 +114,43 @@ class ScaleUpResult:
     capacity_utilization: float
     residence_time_min: float
     cycles: int
+    sized_to_hardware: bool = False
 
     @property
     def area_scale_factor(self) -> float:
         return self.target.area_cm2 / self.reference.area_cm2
+
+    @property
+    def load_per_cycle_g(self) -> float:
+        return self.load_mass_g / self.cycles
+
+    @property
+    def capacity_per_cycle_g(self) -> float:
+        """Allowable load per cycle for the target column at the supplied DBC.
+
+        Independent of the requested load only when the target diameter was
+        supplied. Under ideal sizing this equals load_per_cycle_g by
+        construction, because the column was sized to make it so.
+        """
+        return binding_capacity_g(self.target, self.dbc_mg_ml, self.capacity_utilization)
+
+    @property
+    def capacity_margin_g(self) -> float:
+        """Spare capacity per cycle; 0.0 by construction under ideal sizing."""
+        return self.capacity_per_cycle_g - self.load_per_cycle_g
+
+    @property
+    def dbc_fraction_used(self) -> float:
+        """Fraction of the full supplied DBC actually consumed per cycle.
+
+        Compare against capacity_utilization: under ideal sizing the two are
+        equal; against real hardware a larger column uses a smaller fraction.
+        """
+        return self.load_per_cycle_g * 1000 / (self.target.bed_volume_ml * self.dbc_mg_ml)
+
+    @property
+    def meets_load(self) -> bool:
+        return self.capacity_margin_g >= 0
 
     @property
     def flow_rate_ml_min(self) -> float:
@@ -136,10 +169,12 @@ class ScaleUpResult:
             "dbc_mg_ml": self.dbc_mg_ml,
             "capacity_utilization": self.capacity_utilization,
             "cycles": self.cycles,
-            "load_per_cycle_g": self.load_mass_g / self.cycles,
-            "capacity_per_cycle_g": binding_capacity_g(
-                self.target, self.dbc_mg_ml, self.capacity_utilization
-            ),
+            "sizing_basis": "supplied_diameter" if self.sized_to_hardware else "ideal",
+            "load_per_cycle_g": self.load_per_cycle_g,
+            "capacity_per_cycle_g": self.capacity_per_cycle_g,
+            "capacity_margin_g": self.capacity_margin_g,
+            "dbc_fraction_used": self.dbc_fraction_used,
+            "meets_load": self.meets_load,
             "residence_time_min": self.residence_time_min,
             "linear_velocity_cm_h": self.linear_velocity_cm_h,
             "reference_flow_rate_ml_min": (
@@ -156,18 +191,40 @@ def scale_up(
     residence_time_min: float,
     capacity_utilization: float = 0.8,
     cycles: int = 1,
+    target_diameter_cm: float | None = None,
 ) -> ScaleUpResult:
-    """Size an ideal column at the reference bed height and requested residence time.
+    """Size a column at the reference bed height and requested residence time.
+
+    With target_diameter_cm omitted, the ideal bed volume is computed from the
+    load and the column is sized to it; capacity then equals load per cycle by
+    construction, so capacity_margin_g is 0.0 and tells you nothing.
+
+    With target_diameter_cm supplied -- a real, purchasable column -- capacity
+    per cycle is computed from that hardware and is genuinely independent of
+    the requested load. capacity_margin_g, dbc_fraction_used, and meets_load
+    then constitute an actual feasibility check.
 
     Both scales are evaluated at the supplied residence time. DBC is an input,
     not a predicted function of residence time, resin age, or feed composition.
     """
     _positive(residence_time_min, "residence_time_min")
-    volume = required_resin_volume_ml(
-        load_mass_g, dbc_mg_ml, capacity_utilization, cycles
-    )
-    target = Column.from_bed_volume(volume, reference.bed_height_cm)
+    _positive(load_mass_g, "load_mass_g")
+    _positive(dbc_mg_ml, "dbc_mg_ml")
+    _utilization(capacity_utilization)
+    _cycles(cycles)
+
+    if target_diameter_cm is None:
+        volume = required_resin_volume_ml(
+            load_mass_g, dbc_mg_ml, capacity_utilization, cycles
+        )
+        target = Column.from_bed_volume(volume, reference.bed_height_cm)
+        sized_to_hardware = False
+    else:
+        _positive(target_diameter_cm, "target_diameter_cm")
+        target = Column(target_diameter_cm, reference.bed_height_cm)
+        sized_to_hardware = True
+
     return ScaleUpResult(
         reference, target, load_mass_g, dbc_mg_ml,
-        capacity_utilization, residence_time_min, cycles
+        capacity_utilization, residence_time_min, cycles, sized_to_hardware
     )
