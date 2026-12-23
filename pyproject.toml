@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "protein-a-scaleup"
+version = "0.1.0"
+description = "Unit-explicit geometry and capacity calculations for Protein A column scale-up."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {file = "LICENSE"}
+authors = [{name = "Christopher Gaughan"}]
+dependencies = []
+
+[project.optional-dependencies]
+notebooks = [
+    "numpy>=1.24,<3",
+    "pandas>=2,<3",
+    "matplotlib>=3.7,<4",
+    "scipy>=1.10,<2",
+    "ipython>=8,<9",
+    "jupyterlab>=4,<5",
+    "ipykernel>=6,<8",
+]
+
+[project.scripts]
+protein-a-scaleup = "protein_a_scaleup.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["protein_a_scaleup*"]
